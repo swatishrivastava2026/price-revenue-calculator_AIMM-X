@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic Price Loss Calculator</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f7f7fb; margin: 0; padding: 0; }
+    .container { max-width: 600px; margin: 40px auto; background: #fff; border-radius: 8px; box-shadow: 0 0 24px rgba(0,0,0,0.07); padding: 2em; }
+    h2 { text-align: center; margin-bottom: 1em; color: #0078D7; }
+    .field-row { display: flex; gap: 0.5em; margin-bottom: 1em; }
+    .field-row input[type="text"] { flex: 1; padding: 0.6em; border: 1px solid #ccc; border-radius: 4px; }
+    .field-row input[type="number"] { width: 120px; padding: 0.6em; border: 1px solid #ccc; border-radius: 4px; }
+    .field-row button { padding: 0.6em; background: #d9534f; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    button.add { width: 100%; padding: 0.8em; background: #0078D7; color: white; border: none; border-radius: 4px; font-size: 1.1em; cursor: pointer; margin-top: 1em; }
+    button.add:hover { background: #005ea2; }
+    button.calc { width: 100%; padding: 0.8em; background: #28a745; color: white; border: none; border-radius: 4px; font-size: 1.1em; cursor: pointer; margin-top: 1em; }
+    button.save { width: 100%; padding: 0.8em; background: #17a2b8; color: white; border: none; border-radius: 4px; font-size: 1.1em; cursor: pointer; margin-top: 1em; }
+    .result { margin-top: 2em; background: #f2f7ff; border-radius: 6px; padding: 1.2em; }
+    .result p { margin: 0.6em 0; font-size: 1.1em; }
+    .highlight { font-weight: bold; color: #0078D7; }
+    .error { color: #d9534f; font-weight: bold; margin-top: 1em; }
+    .scenarios { margin-top: 2em; }
+    .scenario { border: 1px solid #ccc; border-radius: 6px; padding: 1em; margin-bottom: 1em; background: #fff; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Dynamic Price Loss Calculator</h2>
+    <div id="fields"></div>
+    <button class="add" onclick="addField()">+ Add Field</button>
+    <button class="calc" onclick="calculate()">Calculate</button>
+    <button class="save" onclick="saveScenario()">Save Scenario</button>
+    <div class="error" id="error"></div>
+    <div class="result" id="result" aria-live="polite"></div>
+    <div class="scenarios" id="scenarios"></div>
+  </div>
+  <script>
+    let scenarioCount = 0;
+
+    function addField(label = "", value = "") {
+      const container = document.getElementById('fields');
+      const row = document.createElement('div');
+      row.className = 'field-row';
+      row.innerHTML = `
+        <input type="text" placeholder="Label" value="${label}">
+        <input type="number" step="0.01" placeholder="Value" value="${value}">
+        <button onclick="this.parentNode.remove()">X</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function collectData() {
+      const rows = document.querySelectorAll('.field-row');
+      let data = {};
+      rows.forEach(row => {
+        const label = row.querySelector('input[type="text"]').value.trim();
+        const value = parseFloat(row.querySelector('input[type="number"]').value);
+        if (label && !isNaN(value)) {
+          data[label] = value;
+        }
+      });
+      return data;
+    }
+
+    function calculate() {
+      document.getElementById('error').innerText = "";
+      const data = collectData();
+
+      const requiredKeys = ["Base Price", "Price Increase", "Volume", "Elasticity", "Churn", "CAC"];
+      for (const key of requiredKeys) {
+        if (!(key in data)) {
+          document.getElementById('error').innerText = `Missing required field: ${key}`;
+          return;
+        }
+      }
+
+      const basePrice = data["Base Price"];
+      const priceIncrease = data["Price Increase"];
+      const volume = data["Volume"];
+      const elasticity = data["Elasticity"];
+      const churn = data["Churn"];
+      const cac = data["CAC"];
+
+      const newPrice = basePrice + priceIncrease;
+      const lossPct = elasticity * (priceIncrease / (basePrice || 1)) + churn;
+      const totalLoss = Math.min(lossPct, 1);
+      const newVolume = volume * (1 - totalLoss);
+      const lostCustomers = volume * totalLoss;
+      const churnCost = lostCustomers * cac;
+      const newRevenue = newVolume * newPrice;
+      const netRevenue = newRevenue - churnCost;
+      const baselineRevenue = basePrice * volume;
+      const revenueChange = netRevenue - baselineRevenue;
+      const revenueChangePct = (revenueChange / baselineRevenue) * 100;
+
+      document.getElementById('result').innerHTML = `
+        <p><strong>Results:</strong></p>
+        <p>New Price: <span class="highlight">$${newPrice.toFixed(2)}</span></p>
+        <p>New Monthly Sales Volume: <span class="highlight">${Math.round(newVolume)}</span></p>
+        <p>Churn Cost: <span class="highlight">$${churnCost.toFixed(2)}</span></p>
+        <p>Net Revenue: <span class="highlight">$${netRevenue.toFixed(2)}</span></p>
+        <p>Total Revenue Change: <span class="highlight">$${revenueChange.toFixed(2)}</span> (${revenueChangePct.toFixed(2)}%)</p>
+      `;
+
+      return { newPrice, newVolume, churnCost, netRevenue, revenueChange, revenueChangePct };
+    }
+
+    function saveScenario() {
+      const result = calculate();
+      if (!result) return;
+
+      scenarioCount++;
+      const scenariosDiv = document.getElementById('scenarios');
+      const scenarioDiv = document.createElement('div');
+      scenarioDiv.className = 'scenario';
+      scenarioDiv.innerHTML = `
+        <h3>Scenario ${scenarioCount}</h3>
+        <p>New Price: <span class="highlight">$${result.newPrice.toFixed(2)}</span></p>
+        <p>New Volume: <span class="highlight">${Math.round(result.newVolume)}</span></p>
+        <p>Churn Cost: <span class="highlight">$${result.churnCost.toFixed(2)}</span></p>
+        <p>Net Revenue: <span class="highlight">$${result.netRevenue.toFixed(2)}</span></p>
+        <p>Revenue Change: <span class="highlight">$${result.revenueChange.toFixed(2)}</span> (${result.revenueChangePct.toFixed(2)}%)</p>
+      `;
+      scenariosDiv.appendChild(scenarioDiv);
+    }
+
+    addField("Base Price", 10);
+    addField("Price Increase", 1);
+    addField("Volume", 100000);
+    addField("Elasticity", 1.2);
+    addField("Churn", 0.1);
+    addField("CAC", 15);
+  </script>
+</body>
+</html>
